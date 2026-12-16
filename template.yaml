@@ -146,7 +146,8 @@ Resources:
             Name: poseidon-rndc-republish-prod
             Description: Republica jobs RNDC pendientes cada 5 minutos
             Schedule: rate(5 minutes)
-            Enabled: !If [DisparadoresActivos, true, false]
+            # State (no Enabled): SAM ignora un !If dentro de Enabled y dejaba la regla ENABLED.
+            State: !If [DisparadoresActivos, ENABLED, DISABLED]
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
