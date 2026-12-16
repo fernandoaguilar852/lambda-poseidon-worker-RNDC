@@ -1,0 +1,170 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Poseidon - Worker RNDC (poseidon-rndc-worker-prod). SIN API Gateway ni Function URL: lo invocan una cola SQS
+  (procesa jobs hacia el RNDC) y una regla programada (republica jobs pendientes). Los dos disparadores se crean
+  DESHABILITADOS (POSEIDON-GUIA-DESPLIEGUE-LAMBDAS.md, seccion 8). No crea cola, VPC, RDS ni NAT.
+
+Parameters:
+  # --- Infraestructura existente (valores del inventario, seccion 2 de la guia) ---
+  SubnetIds:
+    Type: CommaDelimitedList
+    Default: subnet-030af59e291a2a71a,subnet-092e8abf56c9d9ecf
+    Description: Subredes privadas A y B.
+  SecurityGroupId:
+    Type: String
+    Default: sg-0f15e6948d4b19121
+    Description: ID de poseidon-sg-lambda (sg-0f15e6948d4b19121, el mismo de lambda-poseidon-me-prod).
+  RdsCaLayerArn:
+    Type: String
+    Default: arn:aws:lambda:us-east-1:650251704076:layer:poseidon-rds-ca:1
+    Description: Capa con el certificado de RDS (/opt/certs/global-bundle.pem).
+  # --- Base de datos ---
+  DbHost:
+    Type: String
+    Default: database-pseidon.ctiw48myq04p.us-east-1.rds.amazonaws.com
+    Description: Endpoint del RDS (conexion directa). Se entrega en la variable DB_PROXY_HOST.
+  DbName:
+    Type: String
+    Default: poseidon
+  DbAppSecretArn:
+    Type: String
+    Description: ARN COMPLETO (con sufijo aleatorio) del secreto poseidon/db/app con {"username","password"} de poseidon_app.
+  DbSchedulerSecretArn:
+    Type: String
+    Default: arn:aws:secretsmanager:us-east-1:650251704076:secret:poseidon/db/scheduler-YAlN1j
+    Description: ARN COMPLETO del secreto poseidon/db/scheduler con {"username","password"} de poseidon_scheduler (lectura limitada de rndc_job).
+  RndcTenantSecretArn:
+    Type: String
+    Default: ''
+    Description: ARN COMPLETO (con sufijo) del secreto poseidon/rndc/<tenantId>/pruebas con {"username","password"} del RNDC. Vacio = aun no existe; el rol no recibe acceso a secretos RNDC. Actualizar al incorporar tenants.
+  QueueName:
+    Type: String
+    Default: poseidon-rndc-queue
+    Description: Cola principal (Standard). NO se conecta la DLQ al worker.
+  MaxConcurrenciaCola:
+    Type: Number
+    Default: 2
+    MinValue: 2
+    MaxValue: 1000
+  ConcurrenciaReservada:
+    Type: Number
+    Default: 5
+    Description: Concurrencia reservada de la funcion. Requiere cuota de cuenta suficiente (la cuenta debe conservar al menos 100 sin reservar).
+  HabilitarDisparadores:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['false', 'true']
+    Description: La guia exige crear la cola-trigger y la regla DESHABILITADAS. Solo pasar a true con aprobacion del responsable tecnico y con RNDC accesible (puerto 8080).
+  # --- Ejecucion (usar los mismos valores que poseidon-me-prod) ---
+  Runtime:
+    Type: String
+    Default: nodejs22.x
+    Description: Mismo runtime que lambda-poseidon-me-prod (nodejs22.x). La entrega pide Node.js >= 20.
+  Arquitectura:
+    Type: String
+    Default: arm64
+    AllowedValues: [x86_64, arm64]
+    Description: Misma arquitectura que lambda-poseidon-me-prod (arm64).
+  Ambiente:
+    Type: String
+    Default: pruebas
+    AllowedValues: [pruebas]
+    Description: La guia exige RNDC en pruebas hasta aprobacion formal.
+
+Conditions:
+  TieneSecretoRndc: !Not [!Equals [!Ref RndcTenantSecretArn, '']]
+  DisparadoresActivos: !Equals [!Ref HabilitarDisparadores, 'true']
+
+Resources:
+  RndcWorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: poseidon-rndc-worker-prod
+      Description: Poseidon - worker RNDC (SQS + republicador programado)
+      CodeUri: .
+      Handler: index.handler
+      Runtime: !Ref Runtime
+      Architectures: [!Ref Arquitectura]
+      MemorySize: 512
+      Timeout: 120
+      ReservedConcurrentExecutions: !Ref ConcurrenciaReservada
+      Layers:
+        - !Ref RdsCaLayerArn
+      VpcConfig:
+        SubnetIds: !Ref SubnetIds
+        SecurityGroupIds:
+          - !Ref SecurityGroupId
+      Environment:
+        Variables:
+          DB_PROXY_HOST: !Ref DbHost
+          DB_NAME: !Ref DbName
+          DB_APP_SECRET_ARN: !Ref DbAppSecretArn
+          DB_SCHEDULER_SECRET_ARN: !Ref DbSchedulerSecretArn
+          NODE_EXTRA_CA_CERTS: /opt/certs/global-bundle.pem
+          RNDC_AMBIENTE: !Ref Ambiente
+          RNDC_QUEUE_URL: !Sub https://sqs.${AWS::Region}.amazonaws.com/${AWS::AccountId}/${QueueName}
+          RNDC_MAX_INTENTOS: '5'
+          RNDC_LEASE_SEGUNDOS: '300'
+          RNDC_ESPERA_BASE_SEGUNDOS: '30'
+          RNDC_MARGEN_REPUBLICAR_SEGUNDOS: '900'
+          # RNDC_HOSTS_JSON se omite a proposito: se usan los hosts del paquete (cambiar solo con aprobacion).
+          # Nunca definir POSEIDON_DEV, RNDC_PERMITIR_REF_LOCAL, DATABASE_URL_APP ni DATABASE_URL_SCHEDULER.
+      Policies:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+        - Statement:
+            - Sid: ReadSecrets
+              Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !If
+                - TieneSecretoRndc
+                - [!Ref DbAppSecretArn, !Ref DbSchedulerSecretArn, !Ref RndcTenantSecretArn]
+                - [!Ref DbAppSecretArn, !Ref DbSchedulerSecretArn]
+            - Sid: ColaPrincipal
+              Effect: Allow
+              Action:
+                - sqs:ReceiveMessage
+                - sqs:DeleteMessage
+                - sqs:GetQueueAttributes
+                - sqs:ChangeMessageVisibility
+                - sqs:SendMessage
+              Resource: !Sub arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${QueueName}
+      Events:
+        Cola:
+          Type: SQS
+          Properties:
+            Queue: !Sub arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${QueueName}
+            BatchSize: 1
+            MaximumBatchingWindowInSeconds: 0
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            ScalingConfig:
+              MaximumConcurrency: !Ref MaxConcurrenciaCola
+            Enabled: !If [DisparadoresActivos, true, false]
+        Republicador:
+          Type: Schedule
+          Properties:
+            Name: poseidon-rndc-republish-prod
+            Description: Republica jobs RNDC pendientes cada 5 minutos
+            Schedule: rate(5 minutes)
+            Enabled: !If [DisparadoresActivos, true, false]
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/worker/index.ts]
+        Format: esm
+        Target: es2022
+        Minify: true
+        Sourcemap: true
+        External: ['@aws-sdk/*']
+        OutExtension: ['.js=.mjs']
+        Banner: ["js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"]
+
+  RndcWorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/poseidon-rndc-worker-prod
+      RetentionInDays: 30
+
+Outputs:
+  FunctionArn:
+    Value: !GetAtt RndcWorkerFunction.Arn

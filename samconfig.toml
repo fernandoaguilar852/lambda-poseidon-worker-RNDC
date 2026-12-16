@@ -1,0 +1,17 @@
+version = 0.1
+[default.deploy.parameters]
+stack_name = "lambda-poseidon-rndc-worker-stack"
+resolve_s3 = true
+s3_prefix = "lambda-poseidon-rndc-worker"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+# Mientras se prueba. Quitar para produccion.
+disable_rollback = true
+image_repositories = []
+# Valores verificados contra AWS (16/dic):
+#   AuthorizerId   s4umqq                 = poseidon-cognito-authorizer (audience = CognitoClientId, issuer = pool YJdKEkmQ2)
+#   SecurityGroupId sg-0f15e6948d4b19121  = poseidon-sg-lambda en vpc-0cee28729805cf68e
+#   Runtime/Arquitectura nodejs22.x/arm64 = igual que lambda-poseidon-me-prod
+#   DbAppSecretArn : secreto de poseidon_app (NO el de scheduler)
+parameter_overrides = "SecurityGroupId=sg-0f15e6948d4b19121 DbAppSecretArn=arn:aws:secretsmanager:us-east-1:650251704076:secret:poseidon/db/app-3HbeRl Runtime=nodejs22.x Arquitectura=arm64"

@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "baseUrl": ".",
+    "paths": {
+      "@poseidon/core": ["src/core/index.ts"],
+      "@poseidon/db": ["src/db/index.ts"],
+      "@poseidon/aws": ["src/aws/index.ts"],
+      "@poseidon/rndc-client": ["src/rndc-client/index.ts"]
+    }
+  },
+  "include": ["src"]
+}
