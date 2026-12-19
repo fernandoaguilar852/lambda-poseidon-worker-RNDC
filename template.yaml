@@ -51,6 +51,14 @@ Parameters:
     Type: Number
     Default: 5
     Description: Concurrencia reservada de la funcion. Requiere cuota de cuenta suficiente (la cuenta debe conservar al menos 100 sin reservar).
+  CorreoAlarmas:
+    Type: String
+    Default: ''
+    Description: Correo que recibe los avisos de las alarmas (de preferencia una direccion compartida del equipo). Vacio = las alarmas existen pero no envian correo. AWS envia un correo de confirmacion que hay que aceptar.
+  UmbralEdadColaSegundos:
+    Type: Number
+    Default: 900
+    Description: Segundos que puede esperar el mensaje mas viejo de la cola antes de avisar.
   HabilitarDisparadores:
     Type: String
     Default: 'false'
@@ -75,6 +83,7 @@ Parameters:
 Conditions:
   TieneSecretoRndc: !Not [!Equals [!Ref RndcTenantSecretArn, '']]
   DisparadoresActivos: !Equals [!Ref HabilitarDisparadores, 'true']
+  TieneCorreoAlarmas: !Not [!Equals [!Ref CorreoAlarmas, '']]
 
 Resources:
   RndcWorkerFunction:
@@ -165,6 +174,65 @@ Resources:
     Properties:
       LogGroupName: /aws/lambda/poseidon-rndc-worker-prod
       RetentionInDays: 30
+
+  # --- Alarmas (costo: ~0,10 USD/mes cada una; las primeras 10 del mes son gratis) ---
+  TemaAlarmas:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: poseidon-rndc-alarmas
+      # Sin KMS propio: CloudWatch no puede publicar en un tema cifrado con la llave administrada por AWS.
+      Subscription: !If
+        - TieneCorreoAlarmas
+        - [{Protocol: email, Endpoint: !Ref CorreoAlarmas}]
+        - !Ref AWS::NoValue
+
+  AlarmaErroresWorker:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: poseidon-rndc-worker-errores
+      AlarmDescription: 'El worker RNDC termino con error (revisar /aws/lambda/poseidon-rndc-worker-prod).'
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: !Ref RndcWorkerFunction}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref TemaAlarmas]
+
+  AlarmaMensajesEnDlq:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: poseidon-rndc-dlq-mensajes
+      AlarmDescription: 'Hay trabajos RNDC en la cola de errores (DLQ): agotaron sus reintentos y requieren intervencion.'
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{Name: QueueName, Value: poseidon-rndc-dlq}]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref TemaAlarmas]
+
+  AlarmaColaEnvejecida:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: poseidon-rndc-cola-antigua
+      AlarmDescription: 'El mensaje mas viejo de la cola principal lleva demasiado esperando (el RNDC no responde o el worker no procesa).'
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions: [{Name: QueueName, Value: !Ref QueueName}]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref UmbralEdadColaSegundos
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref TemaAlarmas]
 
 Outputs:
   FunctionArn:
