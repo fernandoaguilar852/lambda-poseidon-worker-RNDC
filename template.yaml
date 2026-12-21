@@ -60,6 +60,11 @@ Parameters:
     Default: https://rndc-pruebas.poseidonrndc.com/ws
     AllowedValues: [https://rndc-pruebas.poseidonrndc.com/ws]
     Description: Endpoint SOAP completo del proxy de pruebas (la unica URL que el codigo admite).
+  ProxyCheckUrl:
+    Type: String
+    Default: https://rndc-pruebas.poseidonrndc.com/rndc-check
+    AllowedValues: [https://rndc-pruebas.poseidonrndc.com/rndc-check]
+    Description: 'Diagnostico del proxy (GET + Basic). Solo informativa, el worker no la usa para transacciones.'
   TimeoutRndcMs:
     Type: Number
     Default: 65000
@@ -137,18 +142,11 @@ Resources:
           # Proxy de pruebas (VPS en Bogota). En produccion el worker va directo a los destinos oficiales y no usa estas dos.
           RNDC_PROXY_SOAP_URL: !Ref ProxySoapUrl
           RNDC_PROXY_SECRET_ARN: !Ref ProxySecretArn
+          RNDC_PROXY_CHECK_URL: !Ref ProxyCheckUrl
           # RNDC_HOSTS_JSON se omite a proposito: se usan los hosts del paquete (cambiar solo con aprobacion).
           # Nunca definir POSEIDON_DEV, RNDC_PERMITIR_REF_LOCAL, DATABASE_URL_APP ni DATABASE_URL_SCHEDULER.
       Policies:
         - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
-        - !If
-          - TieneProxy
-          - Statement:
-              - Sid: ReadProxySecret
-                Effect: Allow
-                Action: secretsmanager:GetSecretValue
-                Resource: !Ref ProxySecretArn
-          - !Ref AWS::NoValue
         - Statement:
             - Sid: ReadSecrets
               Effect: Allow
@@ -166,6 +164,14 @@ Resources:
                 - sqs:ChangeMessageVisibility
                 - sqs:SendMessage
               Resource: !Sub arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${QueueName}
+        - !If
+          - TieneProxy
+          - Statement:
+              - Sid: ReadProxySecret
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ProxySecretArn
+          - !Ref AWS::NoValue
       Events:
         Cola:
           Type: SQS
