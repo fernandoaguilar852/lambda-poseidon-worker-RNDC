@@ -5,6 +5,13 @@ import { fechaRndc } from './tercero.js';
 /** Unidad de medida de la capacidad: 1 = kilogramos, la unidad en que se guarda el peso. */
 const KILOGRAMOS = 1;
 
+/**
+ * El código de línea del RNDC solo es único dentro de su marca, por eso el catálogo lo guarda como `marca:linea`
+ * (por ejemplo `23:8`). Al RNDC se le envía únicamente la línea. Un código sin `:` se envía tal cual.
+ */
+export const codigoLineaRndc = (linea: string | null | undefined): string | null | undefined =>
+  typeof linea === 'string' && linea.includes(':') ? linea.slice(linea.lastIndexOf(':') + 1) : linea;
+
 /** Variables del proceso 12. Los campos vacíos no se envían, ni los de motor en un remolque. */
 export function variablesVehiculo(nit: string, v: Vehiculo, propietario: Tercero, tenedor: Tercero): Record<string, string | number> {
   const motor = v.esRemolque ? undefined : v;
@@ -13,7 +20,7 @@ export function variablesVehiculo(nit: string, v: Vehiculo, propietario: Tercero
     NUMPLACA: v.placa,
     CODCONFIGURACIONUNIDADCARGA: v.configuracion,
     CODMARCAVEHICULOCARGA: v.marca,
-    CODLINEAVEHICULOCARGA: motor?.linea,
+    CODLINEAVEHICULOCARGA: codigoLineaRndc(motor?.linea),
     ANOFABRICACIONVEHICULOCARGA: v.anioFabricacion,
     CODTIPOIDPROPIETARIO: propietario.tipoId,
     NUMIDPROPIETARIO: propietario.numId,

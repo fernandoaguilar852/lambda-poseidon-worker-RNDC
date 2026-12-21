@@ -127,3 +127,28 @@ describe('selector de ambiente y cliente SOAP', () => {
     assert.ok(trans.length === 1);
   });
 });
+
+describe('codigo de linea del vehiculo', () => {
+  it('envia solo la linea cuando el catalogo la guarda como marca:linea, y no toca un codigo simple', async () => {
+    const { codigoLineaRndc } = await import('../src/core/rndc/vehiculo.js');
+    assert.equal(codigoLineaRndc('23:8'), '8');
+    assert.equal(codigoLineaRndc('993:1'), '1');
+    assert.equal(codigoLineaRndc('154'), '154');
+    assert.equal(codigoLineaRndc(null), null);
+    assert.equal(codigoLineaRndc(undefined), undefined);
+  });
+  it('variablesVehiculo usa la linea sin la marca y deja intactos los demas codigos', async () => {
+    const { variablesVehiculo } = await import('../src/core/rndc/vehiculo.js');
+    const v = { placa: 'SRZ423', esRemolque: false, configuracion: '50', marca: '23', linea: '23:8', anioFabricacion: 2003, combustible: '1',
+      pesoVacioKg: 3000, color: null, carroceria: '1', soatAseguradoraNit: '8600021846', soatNumero: '4370311300', soatVence: '2027-07-07' };
+    const t = { tipoId: 'C', numId: '37546302' };
+    const r = variablesVehiculo('9018605600', v as never, t as never, t as never);
+    assert.equal(r.CODLINEAVEHICULOCARGA, '8');
+    assert.equal(r.CODMARCAVEHICULOCARGA, '23');
+    assert.equal(r.CODCONFIGURACIONUNIDADCARGA, '50');
+    assert.equal(r.CODTIPOCOMBUSTIBLE, '1');
+    assert.equal(r.NUMNITASEGURADORASOAT, '8600021846');
+    assert.equal(r.FECHAVENCIMIENTOSOAT, '07/07/2027');
+    assert.ok(!('CODCOLORVEHICULOCARGA' in r), 'el color no se envia si no hay');
+  });
+});
