@@ -28,6 +28,7 @@ const campos = {
   tenedorId: uuid.nullable().optional(),
   combustible: opcional,
   pesoVacioKg: z.number().min(1).max(99_999_999).nullable().optional(),
+  capacidadKg: z.number().min(100).max(99_999).nullable().optional(),
   color: opcional,
   carroceria: opcional,
   soat: soat.nullable().optional(),

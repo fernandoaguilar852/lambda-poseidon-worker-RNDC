@@ -54,6 +54,7 @@ export const TABLAS = {
       tenedorId: ['tenedor_id', 'text'],
       combustible: ['cod_combustible', 'text'],
       pesoVacioKg: ['peso_vacio_kg', 'num'],
+      capacidadKg: ['capacidad_kg', 'num'],
       color: ['cod_color', 'text'],
       carroceria: ['cod_carroceria', 'text'],
       soatAseguradoraNit: ['soat_aseguradora_nit', 'text'],

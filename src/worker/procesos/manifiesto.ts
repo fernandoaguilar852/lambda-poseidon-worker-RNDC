@@ -109,6 +109,20 @@ export const sincronizarManifiesto: Proceso = async (ctx) => {
   const delConsecutivo = (docs: Awaited<ReturnType<typeof consultar>>) => docs.find((d) => d.nummanifiestocarga === envio.consecutivo);
   // Sin duplicados: si el RNDC ya lo tiene (un envío anterior cuya respuesta se perdió), se adopta su radicado.
   let documento = delConsecutivo(await consultar());
+  if (documento) {
+    // El consecutivo existe en el RNDC: solo se adopta si es de esta misma operación (misma placa).
+    const placaRndc = await llamar((rndc) =>
+      rndc.consultar({
+        procesoid: 4,
+        campos: ['NUMMANIFIESTOCARGA', 'NUMPLACA'],
+        documento: { NUMNITEMPRESATRANSPORTE: envio.nit, NUMMANIFIESTOCARGA: `'${envio.consecutivo}'` },
+      }),
+    ).then((docs) => String(docs.find((d) => d.nummanifiestocarga === envio.consecutivo)?.numplaca ?? '').trim().toUpperCase());
+    const placaNuestra = String(envio.variables.NUMPLACA ?? '').trim().toUpperCase();
+    if (placaRndc && placaRndc !== placaNuestra) {
+      throw conflicto(`El consecutivo ${envio.consecutivo} ya existe en el RNDC con otra placa (${placaRndc}); no es este manifiesto (${placaNuestra})`);
+    }
+  }
   let ingresoid = documento?.ingresoid;
   // Existe pero sin radicado: registrarlo daría duplicado; se reintenta la consulta más tarde.
   if (documento && !ingresoid) throw new Error('El RNDC tiene el manifiesto pero no devolvió su radicado');

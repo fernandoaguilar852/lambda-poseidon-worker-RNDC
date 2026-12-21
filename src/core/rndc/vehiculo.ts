@@ -12,6 +12,8 @@ const KILOGRAMOS = 1;
 export const codigoLineaRndc = (linea: string | null | undefined): string | null | undefined =>
   typeof linea === 'string' && linea.includes(':') ? linea.slice(linea.lastIndexOf(':') + 1) : linea;
 
+const CONFIGURACIONES_CON_CAPACIDAD = ['50', '55', '56', '64', '74', '85'];
+
 /** Variables del proceso 12. Los campos vacíos no se envían, ni los de motor en un remolque. */
 export function variablesVehiculo(nit: string, v: Vehiculo, propietario: Tercero, tenedor: Tercero): Record<string, string | number> {
   const motor = v.esRemolque ? undefined : v;
@@ -33,6 +35,8 @@ export function variablesVehiculo(nit: string, v: Vehiculo, propietario: Tercero
     NUMNITASEGURADORASOAT: motor?.soatAseguradoraNit,
     FECHAVENCIMIENTOSOAT: motor?.soatVence && fechaRndc(motor.soatVence),
     NUMSEGUROSOAT: motor?.soatNumero,
+    // Capacidad de carga en kg: el RNDC la exige (3 a 5 dígitos) en las configuraciones 50, 55, 56, 64, 74 y 85.
+    CAPACIDADUNIDADCARGA: v.capacidadKg != null && CONFIGURACIONES_CON_CAPACIDAD.includes(String(v.configuracion)) ? Math.round(v.capacidadKg) : null,
     UNIDADMEDIDACAPACIDAD: KILOGRAMOS,
   };
   return Object.fromEntries(
