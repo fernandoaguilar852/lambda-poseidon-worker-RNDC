@@ -51,6 +51,21 @@ Parameters:
     Type: Number
     Default: 5
     Description: Concurrencia reservada de la funcion. Requiere cuota de cuenta suficiente (la cuenta debe conservar al menos 100 sin reservar).
+  ProxySecretArn:
+    Type: String
+    Default: ''
+    Description: ARN COMPLETO del secreto del proxy de pruebas (usuario poseidon-worker, Basic del proxy en la VPS de Bogota). Solo se usa con RNDC_AMBIENTE=pruebas. Vacio = sin proxy (el worker no podra enviar en pruebas).
+  ProxySoapUrl:
+    Type: String
+    Default: https://rndc-pruebas.poseidonrndc.com/ws
+    AllowedValues: [https://rndc-pruebas.poseidonrndc.com/ws]
+    Description: Endpoint SOAP completo del proxy de pruebas (la unica URL que el codigo admite).
+  TimeoutRndcMs:
+    Type: Number
+    Default: 65000
+    MinValue: 5000
+    MaxValue: 100000
+    Description: Espera maxima por llamada SOAP. Nginx del proxy espera hasta 60 s al RNDC, asi que debe ser mayor.
   CorreoAlarmas:
     Type: String
     Default: ''
@@ -83,6 +98,7 @@ Parameters:
 Conditions:
   TieneSecretoRndc: !Not [!Equals [!Ref RndcTenantSecretArn, '']]
   DisparadoresActivos: !Equals [!Ref HabilitarDisparadores, 'true']
+  TieneProxy: !Not [!Equals [!Ref ProxySecretArn, '']]
   TieneCorreoAlarmas: !Not [!Equals [!Ref CorreoAlarmas, '']]
 
 Resources:
@@ -117,10 +133,22 @@ Resources:
           RNDC_LEASE_SEGUNDOS: '300'
           RNDC_ESPERA_BASE_SEGUNDOS: '30'
           RNDC_MARGEN_REPUBLICAR_SEGUNDOS: '900'
+          RNDC_TIMEOUT_MS: !Ref TimeoutRndcMs
+          # Proxy de pruebas (VPS en Bogota). En produccion el worker va directo a los destinos oficiales y no usa estas dos.
+          RNDC_PROXY_SOAP_URL: !Ref ProxySoapUrl
+          RNDC_PROXY_SECRET_ARN: !Ref ProxySecretArn
           # RNDC_HOSTS_JSON se omite a proposito: se usan los hosts del paquete (cambiar solo con aprobacion).
           # Nunca definir POSEIDON_DEV, RNDC_PERMITIR_REF_LOCAL, DATABASE_URL_APP ni DATABASE_URL_SCHEDULER.
       Policies:
         - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+        - !If
+          - TieneProxy
+          - Statement:
+              - Sid: ReadProxySecret
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ProxySecretArn
+          - !Ref AWS::NoValue
         - Statement:
             - Sid: ReadSecrets
               Effect: Allow

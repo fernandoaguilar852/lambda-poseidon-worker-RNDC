@@ -22,6 +22,7 @@ import {
   type RndcHosts,
   type RndcTransaccion,
 } from '@poseidon/rndc-client';
+import { leerCredenciales } from '@poseidon/aws';
 import { validarHosts } from './hosts.js';
 import type { ContextoProceso, Proceso } from './proceso.js';
 import { rechazarCumplidoRemesa, sincronizarCumplidoRemesa } from './procesos/cumplido-remesa.js';
@@ -29,6 +30,7 @@ import { rechazarManifiesto, sincronizarManifiesto } from './procesos/manifiesto
 import { rechazarRemesa, sincronizarRemesa } from './procesos/remesa.js';
 import { sincronizarTercero } from './procesos/tercero.js';
 import { sincronizarVehiculo } from './procesos/vehiculo.js';
+import { crearFetchRndc } from './transporte.js';
 import { referenciaValida, refLocalPermitida, type SecretsPort } from './secretos.js';
 
 /** Procesos que el worker ya sabe enviar. Los demás jobs quedan `EN_COLA` hasta su fase. */
@@ -72,6 +74,8 @@ export interface Dependencias {
   secretos: SecretsPort;
   cola: () => QueuePort;
   config: Configuracion;
+  /** Transporte SOAP por ambiente. Por defecto: proxy en pruebas y destinos oficiales en producción (`transporte.ts`). */
+  fetchRndc?: (ambiente: Ambiente) => typeof fetch;
 }
 
 /** Qué hacer con el mensaje de la cola. */
@@ -215,7 +219,7 @@ async function republicar(deps: Dependencias, mensaje: MensajeJob, esperaSegundo
 
 /** Prepara el cliente del RNDC del tenant. Los fallos de configuración se reintentan. */
 function cliente(
-  { secretos, config }: Dependencias,
+  { secretos, config, fetchRndc }: Dependencias,
   job: JobTomado,
   tenantId: string,
   enTenant: ContextoProceso['enTenant'],
@@ -245,6 +249,7 @@ function cliente(
       credentials,
       ...(config.hosts && { hosts: config.hosts }),
       ...(config.timeoutMs && { timeoutMs: config.timeoutMs }),
+      fetch: fetchRndc?.(job.ambiente) ?? crearFetchRndc({ ambiente: job.ambiente, env: process.env, leerSecreto: leerCredenciales }),
       onTransaccion: (t) => bitacora.push(t),
     });
   };

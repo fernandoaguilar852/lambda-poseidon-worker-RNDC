@@ -1,9 +1,12 @@
 import { SendMessageBatchCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { PublicacionParcial, type MensajeJob, type QueuePort } from '@poseidon/core';
 
-/** Ambiente RNDC de este despliegue. Sin configuración explícita siempre es `pruebas`. */
-export const ambienteRndc = (): 'pruebas' | 'produccion' =>
-  process.env.RNDC_AMBIENTE === 'produccion' ? 'produccion' : 'pruebas';
+/** Ambiente RNDC de este despliegue. Estricto: sin valor válido falla antes de enviar tráfico (nunca cae a producción). */
+export function ambienteRndc(): 'pruebas' | 'produccion' {
+  const a = process.env.RNDC_AMBIENTE;
+  if (a !== 'pruebas' && a !== 'produccion') throw new Error('RNDC_AMBIENTE inválido o ausente');
+  return a;
+}
 
 export class SqsQueue implements QueuePort {
   constructor(

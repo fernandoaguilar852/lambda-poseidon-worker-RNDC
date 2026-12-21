@@ -3,3 +3,4 @@ dist/
 .aws-sam/
 *.log
 .DS_Store
+.test-build/

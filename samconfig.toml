@@ -13,6 +13,7 @@ image_repositories = []
 #   AuthorizerId   s4umqq                 = poseidon-cognito-authorizer (audience = CognitoClientId, issuer = pool YJdKEkmQ2)
 #   SecurityGroupId sg-0f15e6948d4b19121  = poseidon-sg-lambda en vpc-0cee28729805cf68e
 #   Runtime/Arquitectura nodejs22.x/arm64 = igual que lambda-poseidon-me-prod
+#   ProxySecretArn: secreto del proxy de pruebas (VPS Bogota); solo el ARN, nunca la clave
 #   RndcTenantSecretArn: secreto RNDC de pruebas del tenant demo (creado por Jose; solo el ARN, nunca la clave)
 #   DbAppSecretArn : secreto de poseidon_app (NO el de scheduler)
-parameter_overrides = "SecurityGroupId=sg-0f15e6948d4b19121 DbAppSecretArn=arn:aws:secretsmanager:us-east-1:650251704076:secret:poseidon/db/app-3HbeRl Runtime=nodejs22.x Arquitectura=arm64 RndcTenantSecretArn=arn:aws:secretsmanager:us-east-1:650251704076:secret:poseidon/rndc/41041cff-754f-4a30-bfd7-d3cff4f6c87e/pruebas-KTsp4H"
+parameter_overrides = "SecurityGroupId=sg-0f15e6948d4b19121 DbAppSecretArn=arn:aws:secretsmanager:us-east-1:650251704076:secret:poseidon/db/app-3HbeRl Runtime=nodejs22.x Arquitectura=arm64 ProxySecretArn=arn:aws:secretsmanager:us-east-1:650251704076:secret:poseidon/prod/rndc-proxy-EM5c7x RndcTenantSecretArn=arn:aws:secretsmanager:us-east-1:650251704076:secret:poseidon/rndc/41041cff-754f-4a30-bfd7-d3cff4f6c87e/pruebas-KTsp4H"

@@ -9,7 +9,8 @@
   },
   "scripts": {
     "build": "esbuild src/worker/index.ts --bundle --platform=node --target=es2022 --format=esm --minify --sourcemap \"--external:@aws-sdk/*\" --outfile=dist/index.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
-    "clean": "rm -rf dist .aws-sam"
+    "clean": "rm -rf dist .aws-sam",
+    "test": "esbuild test/transporte.test.ts --bundle --platform=node --format=esm --outfile=.test-build/transporte.test.mjs --log-level=warning \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && node --test .test-build/transporte.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "^3.700.0",

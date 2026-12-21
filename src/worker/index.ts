@@ -25,6 +25,8 @@ function dependencias(): Dependencias {
       local: !process.env.AWS_LAMBDA_FUNCTION_NAME,
       permitirRefLocal: process.env.RNDC_PERMITIR_REF_LOCAL === '1',
       maxIntentos: entero('RNDC_MAX_INTENTOS', 5),
+      // Con el proxy de pruebas, Nginx espera hasta 60 s al RNDC: el cliente debe esperar más que eso.
+      timeoutMs: entero('RNDC_TIMEOUT_MS', 30_000),
       leaseSegundos: entero('RNDC_LEASE_SEGUNDOS', 300),
       esperaBaseSegundos: entero('RNDC_ESPERA_BASE_SEGUNDOS', 30),
       ...(hosts && { hosts }),
