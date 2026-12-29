@@ -152,6 +152,7 @@ export class RemesaService {
   async cumplir(id: string, d: z.infer<typeof cumplidoRemesaSchema>) {
     const remesa = await obtener(this.r.remesas, id, 'Remesa', { bloquear: true });
     if (remesa.estado !== 'RADICADO') throw conflicto('La remesa no está radicada');
+    if (remesa.anulacionEstado === 'PENDIENTE') throw conflicto('La remesa tiene una anulación en trámite');
     if (d.tipo === 'SUSPENSION' && !d.motivoSuspension) throw invalido('SUSPENSION exige motivoSuspension');
     if (d.tipo === 'SUSPENSION' && !(await this.r.catalogos.codigo('motivo_suspension', d.motivoSuspension!))) {
       throw invalido('motivoSuspension no es válido: ver GET /catalogos/motivo_suspension');

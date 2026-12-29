@@ -9,7 +9,7 @@ import type { Transaccion } from './model.js';
 export const CATEGORIAS_CATALOGO = [
   'naturaleza_carga', 'empaque', 'unidad_medida', 'responsable_pago', 'tipo_cumplido', 'configuracion_vehiculo',
   'carroceria', 'combustible', 'categoria_licencia', 'tipo_operacion', 'tipo_id', 'marca', 'linea', 'color', 'producto',
-  'motivo_suspension',
+  'motivo_suspension', 'motivo_anulacion_remesa', 'motivo_anulacion_manifiesto',
 ] as const;
 
 export const filtrosMunicipioSchema = paginationSchema.extend({

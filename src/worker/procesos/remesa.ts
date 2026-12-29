@@ -75,12 +75,19 @@ export const sincronizarRemesa: Proceso = async (ctx) => {
   const encontradas = await llamar((rndc) =>
     rndc.consultar({
       procesoid: 3,
-      campos: ['CONSECUTIVOREMESA', 'INGRESOID'],
+      campos: ['CONSECUTIVOREMESA', 'INGRESOID', 'CANTIDADCARGADA'],
       documento: { NUMNITEMPRESATRANSPORTE: envio.nit, CONSECUTIVOREMESA: `'${envio.consecutivo}'` },
     }),
   );
   // Solo se adopta el documento con ese consecutivo: si el RNDC relajara el filtro, no se toma el de otro.
   const existente = encontradas.find((d) => d.consecutivoremesa === envio.consecutivo);
+  // Igual que en el manifiesto: el consecutivo solo basta si la cantidad cargada también coincide.
+  // Un valor ausente o ilegible no es comparable: se adopta como antes. Se tolera el redondeo del RNDC.
+  const cantidadRndc = Number(String(existente?.cantidadcargada ?? '').replace(',', '.'));
+  const cantidadLocal = Number(envio.variables.CANTIDADCARGADA ?? 0);
+  if (existente && String(existente.cantidadcargada ?? '').trim() !== '' && Number.isFinite(cantidadRndc) && Math.abs(cantidadRndc - cantidadLocal) > 0.5) {
+    throw conflicto(`El RNDC ya tiene una remesa con el consecutivo ${envio.consecutivo} con otra cantidad; no es este documento`);
+  }
   const ingresoid = existente?.ingresoid ?? (await llamar((rndc) => rndc.registrar({ procesoid: 3, variables: envio.variables }))).ingresoid;
   const radicado = Number(ingresoid);
   if (!Number.isSafeInteger(radicado) || radicado <= 0) throw new Error('El RNDC devolvió un radicado que no es un número entero');

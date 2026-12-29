@@ -3,6 +3,7 @@ import pg from 'pg';
 import type { Database } from './schema.js';
 
 export * from './schema.js';
+export * from './repositories/idempotencia.js';
 export * from './repositories/parametros.js';
 export * from './repositories/repos.js';
 export * from './repositories/worker.js';

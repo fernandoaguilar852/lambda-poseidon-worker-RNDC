@@ -35,9 +35,9 @@ export function variablesVehiculo(nit: string, v: Vehiculo, propietario: Tercero
     NUMNITASEGURADORASOAT: motor?.soatAseguradoraNit,
     FECHAVENCIMIENTOSOAT: motor?.soatVence && fechaRndc(motor.soatVence),
     NUMSEGUROSOAT: motor?.soatNumero,
+    UNIDADMEDIDACAPACIDAD: KILOGRAMOS,
     // Capacidad de carga en kg: el RNDC la exige (3 a 5 dígitos) en las configuraciones 50, 55, 56, 64, 74 y 85.
     CAPACIDADUNIDADCARGA: v.capacidadKg != null && CONFIGURACIONES_CON_CAPACIDAD.includes(String(v.configuracion)) ? Math.round(v.capacidadKg) : null,
-    UNIDADMEDIDACAPACIDAD: KILOGRAMOS,
   };
   return Object.fromEntries(
     Object.entries(todas).filter((e): e is [string, string | number] => e[1] !== null && e[1] !== undefined && e[1] !== ''),

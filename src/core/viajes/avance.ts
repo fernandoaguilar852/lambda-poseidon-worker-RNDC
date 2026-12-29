@@ -102,3 +102,21 @@ export async function avanzarPorCumplidosRemesa(r: Repos, viajeId: string): Prom
     await r.viajes.update(viajeId, { estado: 'ERROR_RNDC', estadoAntesError: 'REMESA_CUMPLIDA' });
   }
 }
+
+/**
+ * Después de radicar o rechazar el cumplido del manifiesto. Radicado, el viaje queda `CUMPLIDO`; rechazado, en error
+ * (`REMESA_CUMPLIDA` es el punto de reintento: `POST /viajes/{id}/cumplir` reenvía solo el cumplido del manifiesto).
+ */
+export async function avanzarPorCumplidoManifiesto(r: Repos, viajeId: string, radicado: boolean): Promise<void> {
+  const viaje = await r.viajes.get(viajeId);
+  // Un viaje ya en error por el cumplido del manifiesto también se cierra si este se radica por la ruta directa.
+  const enErrorDelManifiesto = viaje?.estado === 'ERROR_RNDC' && viaje.estadoAntesError === 'REMESA_CUMPLIDA';
+  if (viaje?.estado === 'REMESA_CUMPLIDA') {
+    await r.viajes.update(
+      viajeId,
+      radicado ? { estado: 'CUMPLIDO', estadoAntesError: null } : { estado: 'ERROR_RNDC', estadoAntesError: 'REMESA_CUMPLIDA' },
+    );
+  } else if (enErrorDelManifiesto && radicado) {
+    await r.viajes.update(viajeId, { estado: 'CUMPLIDO', estadoAntesError: null });
+  }
+}

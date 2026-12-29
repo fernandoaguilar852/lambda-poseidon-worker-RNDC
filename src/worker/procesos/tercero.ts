@@ -47,10 +47,15 @@ export async function enviarTercero(ctx: ContextoProceso, terceroId: string): Pr
       return actual?.updatedAt === sede.updatedAt ? marcada!.updatedAt : null;
     });
     try {
-      await llamar(
-        (rndc) => rndc.registrar({ procesoid: 11, variables: variablesTercero(nit, tercero, sede, conductor) }),
-        `${tercero.tipoId}${tercero.numId}`,
-      );
+      // Un tercero (o sede) que el RNDC ya tiene nunca se reenvía, ni en el primer envío ni al editarlo: reenviarlo crea otro
+      // registro y, en personas con licencia, lo deja sin los datos del RUNT (pasó en pruebas con conductores reales). Se adopta
+      // tal como está; los cambios posteriores se hacen en el portal del RNDC.
+      if (!(await existeEnRndc(ctx, nit, tercero, sede))) {
+        await llamar(
+          (rndc) => rndc.registrar({ procesoid: 11, variables: variablesTercero(nit, tercero, sede, conductor) }),
+          `${tercero.tipoId}${tercero.numId}`,
+        );
+      }
     } catch (error) {
       if (!(error instanceof RndcRechazoError)) throw error;
       // Si se corrigió mientras se enviaba, el rechazo es de datos que ya no existen: se envía lo nuevo.
@@ -85,6 +90,24 @@ export async function enviarTercero(ctx: ContextoProceso, terceroId: string): Pr
     }
     return completo && alDia ? 'listo' : 'pendiente';
   };
+}
+
+/** Consulta de solo lectura: ¿el RNDC ya tiene este tercero con esta sede (0 si no tiene)? */
+async function existeEnRndc({ llamar }: ContextoProceso, nit: string, tercero: { tipoId: string; numId: string }, sede: Sede | undefined): Promise<boolean> {
+  const docs = await llamar((rndc) =>
+    rndc.consultar({
+      procesoid: 11,
+      campos: ['CODTIPOIDTERCERO', 'NUMIDTERCERO', 'CODSEDETERCERO'],
+      documento: { NUMNITEMPRESATRANSPORTE: nit, NUMIDTERCERO: `'${tercero.numId}'` },
+    }),
+  );
+  // Comparación tolerante: un falso negativo reenviaría el tercero y lo duplicaría. La sede se compara como número ('01' = '1').
+  const limpio = (v: string | undefined) => (v ?? '').trim().toUpperCase();
+  const num = (v: string | undefined) => (/^\d+$/.test(limpio(v)) ? String(Number(limpio(v))) : limpio(v));
+  const codSede = num(sede?.codSede ?? '0');
+  return docs.some(
+    (d) => limpio(d.codtipoidtercero) === limpio(tercero.tipoId) && limpio(d.numidtercero) === limpio(tercero.numId) && num(d.codsedetercero) === codSede,
+  );
 }
 
 export const sincronizarTercero: Proceso = (ctx) => enviarTercero(ctx, ctx.job.documentoId);

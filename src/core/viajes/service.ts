@@ -91,9 +91,11 @@ export class ViajeService {
   async radicar(id: string) {
     const viaje = await obtener(this.r.viajes, id, 'Viaje', { bloquear: true });
     const reintento = viaje.estado === 'ERROR_RNDC';
-    if (viaje.estado !== 'BORRADOR' && !reintento) throw conflicto(`El viaje está en estado ${viaje.estado}`);
+    // REMESA_RADICADA: se anuló el manifiesto y se expidió otro.
+    if (!['BORRADOR', 'REMESA_RADICADA'].includes(viaje.estado) && !reintento) throw conflicto(`El viaje está en estado ${viaje.estado}`);
+    if (viaje.anulacionEstado === 'PENDIENTE') throw conflicto('El viaje tiene una anulación en trámite');
     const remesas = await this.bloquearRemesas(id);
-    const [manifiesto] = await this.r.manifiestos.find([{ campo: 'viajeId', op: 'eq', valor: id }]);
+    const manifiesto = await this.manifiestoDe(id);
     if (!manifiesto) throw conflicto('El viaje no tiene manifiesto');
     const m = (await this.r.manifiestos.get(manifiesto.id, { bloquear: true }))!;
     await this.manifiestos.exigirRemesasDelViaje(m.id, id);
@@ -129,6 +131,7 @@ export class ViajeService {
    */
   async cumplir(id: string, d: z.infer<typeof cumplirViajeSchema>) {
     const viaje = await obtener(this.r.viajes, id, 'Viaje', { bloquear: true });
+    if (viaje.anulacionEstado === 'PENDIENTE') throw conflicto('El viaje tiene una anulación en trámite');
     const paso = viaje.estado === 'ERROR_RNDC' ? viaje.estadoAntesError : viaje.estado;
     const reintento = viaje.estado === 'ERROR_RNDC';
     if (paso !== 'MANIFIESTO_RADICADO' && !(reintento && paso === 'REMESA_CUMPLIDA')) {
@@ -145,7 +148,7 @@ export class ViajeService {
     if (recibidas.size !== d.remesas.length || faltan || [...recibidas].some((x) => !propias.has(x))) {
       throw invalido('Debe enviar exactamente un cumplido por cada remesa del viaje');
     }
-    const [manifiesto] = await this.r.manifiestos.find([{ campo: 'viajeId', op: 'eq', valor: id }]);
+    const manifiesto = await this.manifiestoDe(id);
     if (!manifiesto) throw conflicto('El viaje no tiene manifiesto');
     const jobs = [];
     for (const { remesaId, ...cumplido } of d.remesas.filter((x) => !hechas.has(x.remesaId))) {
@@ -211,7 +214,8 @@ export class ViajeService {
     });
     return viajes.map((v) => {
       const propias = remesas.filter((x) => x.viajeId === v.id);
-      const m = manifiestos.find((x) => x.viajeId === v.id);
+      const suyos = manifiestos.filter((x) => x.viajeId === v.id);
+      const m = suyos.find((x) => x.estado !== 'ANULADO') ?? suyos[0];
       return {
         id: v.id,
         estado: v.estado,
@@ -240,7 +244,13 @@ export class ViajeService {
   private async bloquearRemesas(viajeId: string) {
     const filas = await this.remesasDe(viajeId);
     for (const id of filas.map((x) => x.id).sort()) await this.r.remesas.get(id, { bloquear: true });
-    return this.remesasDe(viajeId);
+    return (await this.remesasDe(viajeId)).filter((x) => x.estado !== 'ANULADO');
+  }
+
+  /** El manifiesto vigente; si el viaje está anulado, el último que tuvo. */
+  private async manifiestoDe(viajeId: string) {
+    const filas = await this.r.manifiestos.find([{ campo: 'viajeId', op: 'eq', valor: viajeId }], [{ campo: 'consecutivo' }]);
+    return filas.find((x) => x.estado !== 'ANULADO') ?? filas.at(-1);
   }
 
   private remesasDe(viajeId: string) {
@@ -249,7 +259,7 @@ export class ViajeService {
 
   private async detalle(viaje: Viaje) {
     const remesas = await this.remesas.vistas(await this.remesasDe(viaje.id));
-    const [m] = await this.r.manifiestos.find([{ campo: 'viajeId', op: 'eq', valor: viaje.id }]);
+    const m = await this.manifiestoDe(viaje.id);
     const [manifiesto] = m ? await this.manifiestos.vistas([m]) : [];
     const cumplidosRemesa = await this.r.cumplidosRemesa.find([{ campo: 'remesaId', op: 'in', valor: remesas.map((x) => x.id) }]);
     return {

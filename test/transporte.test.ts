@@ -152,3 +152,25 @@ describe('codigo de linea del vehiculo', () => {
     assert.ok(!('CODCOLORVEHICULOCARGA' in r), 'el color no se envia si no hay');
   });
 });
+
+describe('capacidad de carga del vehiculo', () => {
+  const base = { placa: 'NUX813', esRemolque: false, marca: '23', linea: '23:8', anioFabricacion: 2015, combustible: '1',
+    pesoVacioKg: 5000, color: null, carroceria: '1', soatAseguradoraNit: '8909034079', soatNumero: '1', soatVence: '2027-06-30' };
+  const t = { tipoId: 'C', numId: '80664117' };
+  it('envia CAPACIDADUNIDADCARGA solo en las configuraciones que la exigen y si hay capacidad', async () => {
+    const { variablesVehiculo } = await import('../src/core/rndc/vehiculo.js');
+    const con = (configuracion: string, capacidadKg: number | null) =>
+      variablesVehiculo('9018605600', { ...base, configuracion, capacidadKg } as never, t as never, t as never);
+    assert.equal(con('50', 5000).CAPACIDADUNIDADCARGA, 5000);
+    assert.equal(con('50', 4999.6).CAPACIDADUNIDADCARGA, 5000);
+    assert.ok(!('CAPACIDADUNIDADCARGA' in con('50', null)), 'sin capacidad no se envia');
+    assert.ok(!('CAPACIDADUNIDADCARGA' in con('2', 5000)), 'configuracion que no la exige');
+  });
+});
+
+describe('procesos del worker', () => {
+  it('registra los procesos de remesa, manifiesto, cumplidos, anulaciones, terceros y vehiculos', async () => {
+    const { PROCESOS } = await import('../src/worker/motor.js');
+    assert.deepEqual(Object.keys(PROCESOS).map(Number).sort((a, b) => a - b), [3, 4, 5, 6, 9, 11, 12, 32]);
+  });
+});

@@ -134,7 +134,9 @@ export class ManifiestoService {
   async crear(d: z.infer<typeof crearManifiestoSchema>) {
     if (d.viajeId) {
       const viaje = await obtener(this.r.viajes, d.viajeId, 'Viaje', { bloquear: true });
-      if (viaje.estado !== 'BORRADOR') throw conflicto('El viaje ya no admite manifiestos');
+      if (!['BORRADOR', 'REMESA_RADICADA'].includes(viaje.estado) || viaje.anulacionEstado === 'PENDIENTE') {
+        throw conflicto('El viaje ya no admite manifiestos');
+      }
       const previos = await this.r.manifiestos.find([
         { campo: 'viajeId', op: 'eq', valor: d.viajeId },
         { campo: 'estado', op: 'ne', valor: 'ANULADO' },
@@ -143,7 +145,20 @@ export class ManifiestoService {
       const difiere = (['origenMunicipio', 'destinoMunicipio', 'vehiculoId', 'remolqueId', 'conductorId'] as const).filter(
         (c) => (d[c] ?? null) !== viaje[c],
       );
-      if (difiere.length) throw invalido(`Debe coincidir con el viaje: ${difiere.join(', ')}`);
+      // Al reemplazar un manifiesto anulado pueden cambiar vehículo, conductor o destino: el viaje lo sigue.
+      if (difiere.length && viaje.estado === 'BORRADOR') throw invalido(`Debe coincidir con el viaje: ${difiere.join(', ')}`);
+      if (viaje.estado === 'REMESA_RADICADA') {
+        const [anterior] = await this.r.manifiestos.find([{ campo: 'viajeId', op: 'eq', valor: d.viajeId }], [{ campo: 'consecutivo', desc: true }]);
+        await this.r.viajes.update(viaje.id, {
+          origenMunicipio: d.origenMunicipio,
+          destinoMunicipio: d.destinoMunicipio,
+          vehiculoId: d.vehiculoId,
+          remolqueId: d.remolqueId ?? null,
+          conductorId: d.conductorId,
+          // El valor pagado al tercero sigue al flete solo si nadie digitó uno distinto.
+          ...(anterior && viaje.valorPagadoTercero === anterior.fletePactado && { valorPagadoTercero: d.valores.fletePactado }),
+        });
+      }
     }
     const { remesaIds: ids, valores: v, pagoSaldo: p, ...resto } = d;
     await this.validarReferencias(d);
@@ -239,6 +254,7 @@ export class ManifiestoService {
   async cumplir(id: string, d: z.infer<typeof cumplidoManifiestoSchema>) {
     const m = await obtener(this.r.manifiestos, id, 'Manifiesto', { bloquear: true });
     if (m.estado !== 'RADICADO') throw conflicto('El manifiesto no está radicado');
+    if (m.anulacionEstado === 'PENDIENTE') throw conflicto('El manifiesto tiene una anulación en trámite');
     const remesas = await this.remesasDe(id);
     const cumplidos = await this.r.cumplidosRemesa.find([{ campo: 'remesaId', op: 'in', valor: remesas.map((x) => x.id) }]);
     if (remesas.some((x) => !cumplidos.some((c) => c.remesaId === x.id && c.estado === 'RADICADO'))) {
@@ -255,6 +271,12 @@ export class ManifiestoService {
 
   async guardarCumplido(id: string, d: z.infer<typeof cumplidoManifiestoSchema>, estado: 'BORRADOR' | 'EN_COLA') {
     if (d.tipo === 'SUSPENSION' && !d.motivoSuspension) throw invalido('SUSPENSION exige motivoSuspension');
+    // El RNDC de pruebas no tiene ninguna suspensión de manifiesto de la cual copiar las variables.
+    if (d.tipo === 'SUSPENSION') throw invalido('La suspensión del manifiesto aún no está soportada');
+    if (d.fechaEntregaDocumentos == null) throw invalido('El cumplido del manifiesto exige fechaEntregaDocumentos');
+    const adicional = (d.valorAdicionalFlete ?? 0) + (d.valorAdicionalHorasCargue ?? 0) + (d.valorAdicionalHorasDescargue ?? 0);
+    if (adicional > 0 && !d.motivoValorAdicional) throw invalido('Un valor adicional exige motivoValorAdicional');
+    if ((d.valorDescuentoFlete ?? 0) > 0 && !d.motivoDescuento) throw invalido('Un descuento exige motivoDescuento');
     const datos: Partial<CumplidoManifiesto> = {
       tipo: d.tipo,
       motivoSuspension: d.motivoSuspension ?? null,
@@ -313,7 +335,13 @@ export class ManifiestoService {
         throw invalido(`La remesa ${remesa.consecutivo} no corresponde ${viajeId ? 'al viaje del manifiesto' : 'a un manifiesto sin viaje'}`);
       }
       const [otro] = await this.r.manifiestoRemesas.find([{ campo: 'remesaId', op: 'eq', valor: id }]);
-      if (otro) throw conflicto(`La remesa ${remesa.consecutivo} ya pertenece a un manifiesto`);
+      if (remesa.anulacionEstado === 'PENDIENTE') throw conflicto(`La remesa ${remesa.consecutivo} tiene una anulación en trámite`);
+      if (otro) {
+        // El vínculo de un manifiesto anulado libera la remesa para el nuevo.
+        const previo = await this.r.manifiestos.get(otro.manifiestoId);
+        if (previo?.estado !== 'ANULADO') throw conflicto(`La remesa ${remesa.consecutivo} ya pertenece a un manifiesto`);
+        await this.r.manifiestoRemesas.delete(id);
+      }
     }
     const clave = 'max_remesas_por_manifiesto';
     const { items } = await this.r.parametros.list({ clave, vigenteEn: hoyColombia(), pageSize: 1, pageNumber: 1 });

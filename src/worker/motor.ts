@@ -25,6 +25,8 @@ import {
 import { leerCredenciales } from '@poseidon/aws';
 import { validarHosts } from './hosts.js';
 import type { ContextoProceso, Proceso } from './proceso.js';
+import { rechazarAnulacionManifiesto, rechazarAnulacionRemesa, sincronizarAnulacionManifiesto, sincronizarAnulacionRemesa } from './procesos/anulacion.js';
+import { rechazarCumplidoManifiesto, sincronizarCumplidoManifiesto } from './procesos/cumplido-manifiesto.js';
 import { rechazarCumplidoRemesa, sincronizarCumplidoRemesa } from './procesos/cumplido-remesa.js';
 import { rechazarManifiesto, sincronizarManifiesto } from './procesos/manifiesto.js';
 import { rechazarRemesa, sincronizarRemesa } from './procesos/remesa.js';
@@ -38,6 +40,9 @@ export const PROCESOS: Record<number, Proceso> = {
   3: sincronizarRemesa,
   4: sincronizarManifiesto,
   5: sincronizarCumplidoRemesa,
+  6: sincronizarCumplidoManifiesto,
+  9: sincronizarAnulacionRemesa,
+  32: sincronizarAnulacionManifiesto,
   11: sincronizarTercero,
   12: sincronizarVehiculo,
 };
@@ -50,6 +55,9 @@ const SIN_RADICAR: Record<number, (r: Repos, documentoId: string, mensaje: strin
   3: rechazarRemesa,
   4: rechazarManifiesto,
   5: rechazarCumplidoRemesa,
+  6: rechazarCumplidoManifiesto,
+  9: rechazarAnulacionRemesa,
+  32: rechazarAnulacionManifiesto,
 };
 const SIN_RESPUESTA = 'Sin respuesta del RNDC después de varios intentos';
 

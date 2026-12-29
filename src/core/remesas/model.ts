@@ -1,0 +1,71 @@
+export type EstadoDocumento = 'BORRADOR' | 'EN_COLA' | 'RADICADO' | 'RECHAZADO' | 'ANULADO';
+
+export interface Remesa {
+  id: string;
+  viajeId: string | null;
+  clienteId: string;
+  consecutivo: string;
+  tipoOperacion: string;
+  naturalezaCarga: string;
+  empaque: string;
+  productoCodigo: string | null;
+  productoDescripcion: string;
+  cantidad: number;
+  unidadMedida: string;
+  pesoContenedorVacio: number | null;
+  remitenteId: string;
+  remitenteSedeId: string;
+  destinatarioId: string;
+  destinatarioSedeId: string;
+  propietarioCargaId: string | null;
+  propietarioCargaSedeId: string | null;
+  polizaDueno: string | null;
+  polizaNumero: string | null;
+  polizaCompaniaNit: string | null;
+  polizaVence: string | null;
+  pactoCargueHoras: number;
+  pactoCargueMinutos: number;
+  pactoDescargueHoras: number;
+  pactoDescargueMinutos: number;
+  citaCargue: string | null;
+  citaDescargue: string | null;
+  ordenServicioGenerador: string | null;
+  valorCobrado: number;
+  extra: Record<string, unknown>;
+  estado: EstadoDocumento;
+  radicado: number | null;
+  rndcError: string | null;
+  radicadoAt: string | null;
+  anulacionEstado: 'PENDIENTE' | 'RECHAZADA' | null;
+  anulacionMotivo: string | null;
+  anulacionObservaciones: string | null;
+  anulacionError: string | null;
+  anulacionRadicado: number | null;
+  anulacionSolicitadaPor: string | null;
+  anuladoAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CumplidoRemesa {
+  id: string;
+  remesaId: string;
+  tipo: 'NORMAL' | 'SUSPENSION' | 'DIFERENCIA_CANTIDAD';
+  motivoSuspension: string | null;
+  cantidadCargada: number;
+  cantidadEntregada: number;
+  llegadaCargue: string | null;
+  entradaCargue: string | null;
+  salidaCargue: string | null;
+  llegadaDescargue: string | null;
+  entradaDescargue: string | null;
+  salidaDescargue: string | null;
+  observaciones: string | null;
+  estado: Exclude<EstadoDocumento, 'ANULADO'>;
+  radicado: number | null;
+  rndcError: string | null;
+  radicadoAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -58,6 +58,22 @@ export interface ContextoRepos {
   alEncolar: (jobId: string) => void;
 }
 
+function puntoDeGuardado(trx: TenantTx): Repos['puntoDeGuardado'] {
+  let n = 0;
+  return async (fn) => {
+    const nombre = sql.raw(`punto_${++n}`);
+    await sql`savepoint ${nombre}`.execute(trx);
+    try {
+      const resultado = await fn();
+      await sql`release savepoint ${nombre}`.execute(trx);
+      return resultado;
+    } catch (error) {
+      await sql`rollback to savepoint ${nombre}`.execute(trx);
+      throw error;
+    }
+  };
+}
+
 function jobs(trx: TenantTx, ctx: ContextoRepos): Jobs {
   return {
     async encolar(j) {
@@ -117,6 +133,7 @@ export function crearRepos(trx: TenantTx, ctx: ContextoRepos): Repos {
     usuarios: store('usuarios'),
     parametros: new KyselyParametroRepository(trx, ctx.tenantId),
     catalogos: catalogos(trx),
+    puntoDeGuardado: puntoDeGuardado(trx),
     jobs: jobs(trx, ctx),
     tenant,
     ambienteRndc: () => ctx.ambiente,

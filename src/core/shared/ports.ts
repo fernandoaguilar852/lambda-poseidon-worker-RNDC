@@ -96,6 +96,8 @@ export interface Repos {
   catalogos: Catalogos;
   jobs: Jobs;
   tenant(): Promise<Tenant>;
+  /** Ejecuta `fn` en un punto de guardado: si lanza, se deshace solo lo que ella escribió. */
+  puntoDeGuardado<T>(fn: () => Promise<T>): Promise<T>;
   ambienteRndc(): string;
   siguienteConsecutivo(tipo: 'remesa' | 'manifiesto'): Promise<string>;
 }
